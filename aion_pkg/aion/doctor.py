@@ -73,13 +73,21 @@ def run_doctor():
 
     print("\n-- storage --")
     try:
+        from aion.paths import db_file
         from aion.payment_storage import get_conn
         from aion.receipts import RECEIPT_DIR
+        from aion.store_guard import StoreUnavailable
 
-        conn = get_conn()
-        conn.execute("SELECT 1")
-        conn.close()
-        _check("payments DB writable", True)
+        try:
+            conn = get_conn()
+            conn.execute("SELECT 1")
+            conn.close()
+            _check("local store readable", True, str(db_file()))
+        except StoreUnavailable as exc:
+            # The classic first-run breakage - show the fix, not a traceback.
+            _check("local store readable", False, "")
+            print(f"         {exc}")
+
         RECEIPT_DIR.mkdir(parents=True, exist_ok=True)
         probe = RECEIPT_DIR / ".doctor-probe"
         probe.write_text("ok", encoding="utf-8")

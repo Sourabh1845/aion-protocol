@@ -63,6 +63,10 @@ dispute-bundle-*.json
 
 # egg-info (all)
 aion_pkg/aion_core.egg-info/
+aion_pkg/aion_protocol.egg-info/
+
+# test cache
+.pytest_cache/
 
 # Editor settings
 .vscode/

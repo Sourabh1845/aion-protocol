@@ -1,57 +1,64 @@
-import sqlite3
 import json
 
 from aion.paths import db_file as _db_file
+from aion.store_guard import StoreUnavailable, open_store
+
+PAYMENT_SCHEMA = (
+    """
+    CREATE TABLE IF NOT EXISTS mandates (
+        mandate_id TEXT PRIMARY KEY,
+        principal TEXT,
+        agent TEXT,
+        scope TEXT,
+        currency TEXT,
+        max_per_payment INTEGER,
+        max_total INTEGER,
+        payees TEXT,
+        issued_at TEXT,
+        expires_at TEXT,
+        spent INTEGER DEFAULT 0,
+        payments_count INTEGER DEFAULT 0,
+        revoked INTEGER DEFAULT 0,
+        signature TEXT
+    )
+    """,
+    """
+    CREATE TABLE IF NOT EXISTS payment_auths (
+        jti TEXT PRIMARY KEY,
+        mandate_id TEXT,
+        agent TEXT,
+        amount INTEGER,
+        payee TEXT,
+        currency TEXT,
+        binding_hash TEXT,
+        issued_at TEXT,
+        expires_at TEXT,
+        status TEXT DEFAULT 'AUTHORIZED',
+        settlement_ref TEXT,
+        settled_at TEXT,
+        signature TEXT,
+        chain_hash TEXT
+    )
+    """,
+)
 
 
 def get_conn():
-    path = _db_file()
-    path.parent.mkdir(parents=True, exist_ok=True)
-    return sqlite3.connect(str(path), timeout=30)
+    """Open the payments store, or fail closed with a fix-it message."""
+    return open_store(_db_file(), PAYMENT_SCHEMA)
 
 
 def _init_payments():
-    path = _db_file()
-    path.parent.mkdir(parents=True, exist_ok=True)
-    conn = sqlite3.connect(str(path))
-    conn.execute("""
-        CREATE TABLE IF NOT EXISTS mandates (
-            mandate_id TEXT PRIMARY KEY,
-            principal TEXT,
-            agent TEXT,
-            scope TEXT,
-            currency TEXT,
-            max_per_payment INTEGER,
-            max_total INTEGER,
-            payees TEXT,
-            issued_at TEXT,
-            expires_at TEXT,
-            spent INTEGER DEFAULT 0,
-            payments_count INTEGER DEFAULT 0,
-            revoked INTEGER DEFAULT 0,
-            signature TEXT
-        )
-    """)
-    conn.execute("""
-        CREATE TABLE IF NOT EXISTS payment_auths (
-            jti TEXT PRIMARY KEY,
-            mandate_id TEXT,
-            agent TEXT,
-            amount INTEGER,
-            payee TEXT,
-            currency TEXT,
-            binding_hash TEXT,
-            issued_at TEXT,
-            expires_at TEXT,
-            status TEXT DEFAULT 'AUTHORIZED',
-            settlement_ref TEXT,
-            settled_at TEXT,
-            signature TEXT,
-            chain_hash TEXT
-        )
-    """)
-    conn.commit()
-    conn.close()
+    """Create the schema on import without ever crashing the CLI.
+
+    A broken store must not make `aion doctor` unusable - it is the command
+    that explains how to repair it.
+    """
+    try:
+        conn = get_conn()
+        conn.close()
+    except StoreUnavailable:
+        pass
 
 
 # ---- MANDATES ----

@@ -9,6 +9,7 @@ from aion.enforce import enforce
 from aion.policy import DEFAULT_POLICY
 from aion.receipts import RECEIPT_DIR
 from aion.scan import print_report, report_to_json, scan_path
+from aion.store_guard import StoreUnavailable
 
 
 def _print_usage():
@@ -284,6 +285,15 @@ def _force_utf8_stdio():
 
 def main():
     _force_utf8_stdio()
+    try:
+        _dispatch()
+    except StoreUnavailable as exc:
+        # Fail closed with one actionable line instead of a raw sqlite3 traceback.
+        print(f"AION: {exc}")
+        raise SystemExit(1) from None
+
+
+def _dispatch():
     if len(sys.argv) < 2:
         _print_usage()
         return

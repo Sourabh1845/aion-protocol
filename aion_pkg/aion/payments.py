@@ -39,6 +39,7 @@ from aion.payment_storage import (
     update_payment_auth,
 )
 from aion.receipts import record_receipt
+from aion.store_guard import StoreUnavailable
 from aion.token_signing import load_keys
 
 logger = logging.getLogger(__name__)
@@ -204,6 +205,10 @@ def create_intent_mandate(
         )
         logger.info(f"Intent mandate issued: {mandate['mandate_id']} agent: {agent}")
         return mandate
+    except StoreUnavailable:
+        # An unusable store is an operator problem, not a policy denial: let it
+        # reach the CLI, which prints the fix-it message and exits non-zero.
+        raise
     except Exception as e:
         logger.error(f"Mandate issue failed: {str(e)}")
         return {"error": "MANDATE_ISSUE_FAILED", "detail": str(e)}
@@ -304,6 +309,8 @@ def authorize_payment(mandate_id, agent, amount, payee, currency=None, ttl_secon
         )
         logger.info(f"Payment authorized: {auth['jti']} amount: {amount} payee: {payee}")
         return auth
+    except StoreUnavailable:
+        raise
     except Exception as e:
         logger.error(f"Payment authorize failed: {str(e)}")
         return {"error": "PAYMENT_AUTH_FAILED", "detail": str(e)}
@@ -355,6 +362,8 @@ def settle_payment(jti, settlement_ref):
         )
         logger.info(f"Payment settled: {jti} ref: {settlement_ref}")
         return {"status": "SETTLED", "jti": jti, "receipt_hash": receipt["receipt_hash"]}
+    except StoreUnavailable:
+        raise
     except Exception as e:
         logger.error(f"Settle failed: {str(e)}")
         return {"error": "SETTLE_FAILED", "detail": str(e)}

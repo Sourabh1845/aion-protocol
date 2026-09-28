@@ -1,40 +1,42 @@
-import sqlite3
 from datetime import datetime
 
 from aion.paths import db_file as _db_file
+from aion.store_guard import StoreUnavailable, open_store
+
+AUTHORITY_SCHEMA = (
+    """
+    CREATE TABLE IF NOT EXISTS authorities (
+        jti TEXT PRIMARY KEY,
+        issuer TEXT,
+        scope TEXT,
+        parent TEXT,
+        policy TEXT,
+        issued_at TEXT,
+        expires_at TEXT,
+        consumed INTEGER DEFAULT 0,
+        revoked INTEGER DEFAULT 0
+    )
+    """,
+    """
+    CREATE TABLE IF NOT EXISTS audit_log (
+        id INTEGER PRIMARY KEY AUTOINCREMENT,
+        event TEXT,
+        jti TEXT,
+        scope TEXT,
+        timestamp TEXT,
+        prev_hash TEXT,
+        hash TEXT
+    )
+    """,
+)
 
 
 def get_conn():
-    path = _db_file()
-    path.parent.mkdir(parents=True, exist_ok=True)
-    return sqlite3.connect(str(path))
+    """Open the authority store, or fail closed with a fix-it message."""
+    return open_store(_db_file(), AUTHORITY_SCHEMA)
 
 def init_db():
     conn = get_conn()
-    conn.execute("""
-        CREATE TABLE IF NOT EXISTS authorities (
-            jti TEXT PRIMARY KEY,
-            issuer TEXT,
-            scope TEXT,
-            parent TEXT,
-            policy TEXT,
-            issued_at TEXT,
-            expires_at TEXT,
-            consumed INTEGER DEFAULT 0,
-            revoked INTEGER DEFAULT 0
-        )
-    """)
-    conn.execute("""
-        CREATE TABLE IF NOT EXISTS audit_log (
-            id INTEGER PRIMARY KEY AUTOINCREMENT,
-            event TEXT,
-            jti TEXT,
-            scope TEXT,
-            timestamp TEXT,
-            prev_hash TEXT,
-            hash TEXT
-        )
-    """)
     conn.commit()
     conn.close()
 
@@ -85,34 +87,16 @@ def revoke_authority(jti):
     conn.close()
 
 def _sync_init():
-    path = _db_file()
-    path.parent.mkdir(parents=True, exist_ok=True)
-    conn = sqlite3.connect(str(path))
-    conn.execute("""
-        CREATE TABLE IF NOT EXISTS authorities (
-            jti TEXT PRIMARY KEY,
-            issuer TEXT,
-            scope TEXT,
-            parent TEXT,
-            policy TEXT,
-            issued_at TEXT,
-            expires_at TEXT,
-            consumed INTEGER DEFAULT 0,
-            revoked INTEGER DEFAULT 0
-        )
-    """)
-    conn.execute("""
-        CREATE TABLE IF NOT EXISTS audit_log (
-            id INTEGER PRIMARY KEY AUTOINCREMENT,
-            event TEXT,
-            jti TEXT,
-            scope TEXT,
-            timestamp TEXT,
-            prev_hash TEXT,
-            hash TEXT
-        )
-    """)
-    conn.commit()
-    conn.close()
+    """Create the schema on import.
+
+    Must never raise: a user with a broken store still needs the CLI and
+    `aion doctor` to start, so they can read the fix-it message. The failure
+    resurfaces, fail-closed, on the first real store access.
+    """
+    try:
+        conn = get_conn()
+        conn.close()
+    except StoreUnavailable:
+        pass
 
 _sync_init()

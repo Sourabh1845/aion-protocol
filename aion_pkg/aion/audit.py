@@ -4,6 +4,7 @@ import sqlite3
 from datetime import datetime, timezone
 
 from aion.paths import db_file as _db_file
+from aion.store_guard import describe
 
 # Self-healing schema: fresh installs (pip install into a new env) reach the
 # payments flow without ever importing aion.storage, whose _sync_init() owns
@@ -60,4 +61,5 @@ def log(event_type, payload):
         conn.commit()
         conn.close()
     except Exception as e:
-        print(f"Audit log error: {e}")
+        # Never a traceback: one actionable line, same wording as `aion doctor`.
+        print(f"Audit log error: {describe(_db_file(), e)}")

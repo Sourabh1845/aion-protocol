@@ -2,24 +2,30 @@ import sqlite3
 import time
 
 from aion.paths import db_file as _db_file
+from aion.store_guard import StoreUnavailable, open_store
+
+LOCK_SCHEMA = (
+    """
+    CREATE TABLE IF NOT EXISTS token_locks (
+        jti TEXT PRIMARY KEY,
+        locked_at REAL,
+        expires_at REAL
+    )
+    """,
+)
 
 
 def _get_conn():
-    path = _db_file()
-    path.parent.mkdir(parents=True, exist_ok=True)
-    return sqlite3.connect(str(path))
+    """Open the lock store, or fail closed with a fix-it message."""
+    return open_store(_db_file(), LOCK_SCHEMA)
 
 def init_lock_table():
-    conn = _get_conn()
-    conn.execute("""
-        CREATE TABLE IF NOT EXISTS token_locks (
-            jti TEXT PRIMARY KEY,
-            locked_at REAL,
-            expires_at REAL
-        )
-    """)
-    conn.commit()
-    conn.close()
+    """Schema is applied on every open; never crash import on a broken store."""
+    try:
+        conn = _get_conn()
+        conn.close()
+    except StoreUnavailable:
+        pass
 
 def acquire_lock(jti: str, ttl_seconds: float = 5.0) -> bool:
     conn = _get_conn()

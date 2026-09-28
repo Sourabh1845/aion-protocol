@@ -1,6 +1,7 @@
 import uuid
 from datetime import datetime, timedelta, timezone
 from aion.store import save_authority, get_authority, mark_consumed, revoke_authority
+from aion.store_guard import StoreUnavailable
 from aion.audit import log
 from aion.token_signing import sign_token, verify_token_signature
 import logging
@@ -35,6 +36,9 @@ def issue(scope, parent=None, policy=None, issuer="root.system"):
         log("ISSUE", auth)
         logger.info(f"Authority issued + signed: {auth['jti']} scope: {scope}")
         return auth
+    except StoreUnavailable:
+        # Fail closed and let the CLI explain how to repair the store.
+        raise
     except Exception as e:
         logger.error(f"Issue failed: {str(e)}")
         return {"error": "ISSUE_FAILED", "detail": str(e)}
@@ -70,6 +74,8 @@ def verify(jti, scope):
         mark_consumed(jti)
         log("VERIFY_OK", {"jti": jti, "scope": scope})
         return {"status": "OK", "jti": jti, "scope": scope}
+    except StoreUnavailable:
+        raise
     except Exception as e:
         logger.error(f"Verify failed: {str(e)}")
         return {"error": "VERIFY_FAILED", "detail": str(e)}
@@ -85,6 +91,8 @@ def revoke(jti):
         log("REVOKE", {"jti": jti})
         logger.info(f"Authority revoked: {jti}")
         return {"status": "REVOKED", "jti": jti}
+    except StoreUnavailable:
+        raise
     except Exception as e:
         logger.error(f"Revoke failed: {str(e)}")
         return {"error": "REVOKE_FAILED", "detail": str(e)}
