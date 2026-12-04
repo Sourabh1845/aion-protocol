@@ -1,0 +1,22 @@
+name: Keep-Alive (Render Free Tier)
+
+on:
+  schedule:
+    # Runs every 10 minutes
+    - cron: "*/10 * * * *"
+  workflow_dispatch:  # Allow manual trigger
+
+jobs:
+  ping-health:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - name: Ping AION health endpoint
+        run: |
+          STATUS=$(curl -s -o /dev/null -w "%{http_code}" --max-time 30 https://aion-protocol.onrender.com/health)
+          echo "HTTP Status: $STATUS"
+          if [ "$STATUS" = "200" ]; then
+            echo "✅ AION backend is awake and healthy"
+          else
+            echo "⚠️  AION backend returned status $STATUS (may be cold-starting)"
+          fi
