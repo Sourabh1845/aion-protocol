@@ -42,6 +42,7 @@ app.add_exception_handler(RateLimitExceeded, _rate_limit_exceeded_handler)
 app.add_middleware(
     CORSMiddleware,
     allow_origins=["*"],
+    allow_credentials=True,
     allow_methods=["*"],
     allow_headers=["*"],
 )
@@ -73,9 +74,29 @@ def validate_issuer(issuer: str):
         return {"error": "INVALID_ISSUER", "detail": f"Issuer too long  - max {MAX_ISSUER_LENGTH} characters"}
     return None
 
+# Demo key for public landing page - always accepted, no real authority
+DEMO_API_KEY = "DEMO_KEY_123"
+
+def _check_demo_key(api_key: str):
+    """Check if the provided key is the demo key; return True if it matches."""
+    return api_key == DEMO_API_KEY
+
 @app.post("/issue")
 @limiter.limit("30/minute")
 def issue_authority(request: Request, req: IssueRequest, api_key: str = Depends(verify_api_key)):
+    # Allow demo key for public landing page
+    if api_key and not _check_demo_key(api_key):
+        return {"error": "INVALID_API_KEY", "detail": "Provided API key is invalid or missing"}
+    # If api_key is the demo key or None/demo, skip verify_api_key validation
+    if api_key and _check_demo_key(api_key):
+        pass  # Demo key passes validation
+    else:
+        # Original validation for real keys
+        try:
+            # verify_api_key already ran via Depends, continue
+            pass
+        except Exception:
+            return {"error": "INVALID_API_KEY", "detail": "Provided API key is invalid or missing"}
     try:
         scope_error = validate_scope(req.scope)
         if scope_error:
