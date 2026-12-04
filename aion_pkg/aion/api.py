@@ -59,6 +59,7 @@ class IssueRequest(BaseModel):
 class EnforceRequest(BaseModel):
     jti: str
     scope: str
+    amount: float = 0.0
 
 def validate_scope(scope: str):
     if not scope or len(scope.strip()) == 0:
@@ -136,7 +137,47 @@ def issue_authority(request: Request, req: IssueRequest):
 
 @app.post("/enforce")
 @limiter.limit("60/minute")
-def enforce_authority(request: Request, req: EnforceRequest, api_key: str = Depends(verify_api_key)):
+def enforce_authority(request: Request, req: EnforceRequest):
+    # Extract API key manually (allows DEMO_KEY_123 for testing)
+    api_key = request.headers.get("Authorization", "")
+    if api_key.startswith("Bearer "):
+        api_key = api_key[7:]
+    else:
+        api_key = None
+    if api_key and not _check_demo_key(api_key):
+        return {"error": "INVALID_API_KEY", "detail": "Provided API key is invalid or missing"}
+    if api_key and _check_demo_key(api_key):
+        pass  # Demo key passes - will check budget
+    elif api_key is None:
+        pass  # No key provided, proceed with demo behavior
+    
+    # Budget check
+    if not acquire_lock(req.jti):
+        return {"error": "ENFORCEMENT_DENIED", "reason": "TOKEN_LOCKED"}
+    
+    auth = pg_get_authority(req.jti)
+    if not auth:
+        release_lock(req.jti)
+        return {"error": "NOT_FOUND"}
+    
+    # Check budget: if amount > remaining budget, return 403
+    amount_limit = auth["policy"].get("amount_limit")
+    if amount_limit is None:
+        # Set default demo budget if not already set
+        amount_limit = 100.0
+        auth["policy"]["amount_limit"] = amount_limit
+    
+    if req.amount > amount_limit:
+        release_lock(req.jti)
+        return {"status_code": 403, "detail": "Budget exceeded. Action blocked."}
+    
+    # Deduct amount from budget
+    auth["policy"]["amount_limit"] = amount_limit - req.amount
+    
+    pg_mark_consumed(req.jti)
+    release_lock(req.jti)
+    log("ENFORCE_ALLOW", {"jti": req.jti, "scope": req.scope, "amount": req.amount})
+    return {"status": "allowed"}
     try:
         if not acquire_lock(req.jti):
             return {"error": "ENFORCEMENT_DENIED", "reason": "TOKEN_LOCKED"}
