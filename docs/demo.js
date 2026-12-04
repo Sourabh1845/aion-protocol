@@ -1,5 +1,4 @@
 document.getElementById('simulateBtn').addEventListener('click', async () => {
-    const budget = document.getElementById('budgetInput').value || 5;
     const btn = document.getElementById('simulateBtn');
     const resContainer = document.getElementById('responseContainer');
     const resBox = document.getElementById('responseBox');
@@ -13,7 +12,7 @@ document.getElementById('simulateBtn').addEventListener('click', async () => {
       const response = await fetch('https://aion-protocol.onrender.com/issue', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ budget: Number(budget), payee: '0x123' })
+        body: JSON.stringify({ scope: 'demo', issuer: 'root.system' })
       });
       const data = await response.json();
       resBox.innerHTML = '<pre class="text-emerald-400 text-sm overflow-x-auto">' + JSON.stringify(data, null, 2) + '</pre>';
