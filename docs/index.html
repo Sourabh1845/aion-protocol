@@ -235,6 +235,31 @@ result = enforce(mandate.jti, "payment.execute")</code></pre>
   <footer class="footer">
     Built by Sourabh Ranjan Sahoo. 
   </footer>
+<div id="demo" class="py-24 px-6 bg-slate-950">
+  <div class="max-w-4xl mx-auto">
+    <div class="glass-panel rounded-2xl p-8 mb-8">
+      <h2 class="text-2xl font-bold text-white mb-4">Live Interactive Demo</h2>
+      <p class="text-slate-400 text-sm mb-6">Enter a budget (in USD) and click "Simulate $50 Spend" to test the AION API integration.</p>
+      
+      <div class="space-y-4">
+        <div>
+          <label class="block text-sm text-slate-300 mb-2">Budget (USD)</label>
+          <input id="budgetInput" type="number" value="50" class="w-full bg-slate-800 border border-slate-700 rounded-lg px-4 py-2 text-white focus:outline-none focus:border-indigo-500">
+        </div>
+        
+        <button id="simulateBtn" class="w-full bg-indigo-600 text-white font-medium rounded-lg py-2.5 px-4 hover:bg-indigo-500 transition-colors">
+          Simulate $50 Spend
+        </button>
+        
+        <div id="responseContainer" class="hidden mt-4 p-4 bg-slate-800 rounded-lg">
+          <div id="responseBox" class="text-sm"></div>
+        </div>
+      </div>
+    </div>
+  </div>
+</div>
+
+<script src="./demo.js"></script>
 </body>
 </html>
 
