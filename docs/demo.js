@@ -12,7 +12,7 @@ document.getElementById('simulateBtn').addEventListener('click', async () => {
     try {
       const response = await fetch('https://aion-protocol.onrender.com/issue', {
         method: 'POST',
-        headers: { 'Content-Type': 'application/json', 'Authorization': 'Bearer DEMO_KEY_123' },
+        headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({ budget: Number(budget), payee: '0x123' })
       });
       const data = await response.json();
