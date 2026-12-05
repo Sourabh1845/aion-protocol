@@ -28,7 +28,18 @@ from datetime import datetime, timezone, timedelta
 
 logger = logging.getLogger(__name__)
 
-limiter = Limiter(key_func=get_remote_address)
+limiter = Limiter(
+    key_func=get_remote_address,
+    # max_inactive_connection_lifetime=300,  # Close idle connections after 5 minutes
+    # command_timeout=60,  # Prevent long hangs
+)
+
+# SQLAlchemy engine (if used)
+# engine = create_engine(
+#     DATABASE_URL,
+#     pool_pre_ping=True,
+#     pool_recycle=300,  # Recycle connections after 5 minutes
+# )
 
 app = FastAPI(
     title="AION Protocol",
