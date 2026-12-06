@@ -35,12 +35,14 @@ limiter = Limiter(
 )
 
 # SQLAlchemy engine (if used)
-DATABASE_URL = os.environ.get("DATABASE_URL", "").replace("postgres://", "postgresql+psycopg2://")
-engine = create_engine(
-    DATABASE_URL,
-    pool_pre_ping=True,
-    pool_recycle=300,  # Recycle connections after 5 minutes
-)
+raw_db_url = os.environ.get("DATABASE_URL", "")
+if raw_db_url.startswith("postgres://"):
+    db_url = raw_db_url.replace("postgres://", "postgresql+psycopg2://", 1)
+elif raw_db_url.startswith("postgresql://"):
+    db_url = raw_db_url.replace("postgresql://", "postgresql+psycopg2://", 1)
+else:
+    db_url = raw_db_url
+engine = create_engine(db_url)
 
 app = FastAPI(
     title="AION Protocol",
