@@ -153,47 +153,47 @@ def issue_authority(request: Request, req: IssueRequest):
 @limiter.limit("60/minute")
 def enforce_authority(request: Request, req: EnforceRequest):
     try:
-    # Extract API key manually (allows DEMO_KEY_123 for testing)
-    api_key = request.headers.get("Authorization", "")
-    if api_key.startswith("Bearer "):
-        api_key = api_key[7:]
-    else:
-        api_key = None
-    if api_key and not _check_demo_key(api_key):
-        return {"error": "INVALID_API_KEY", "detail": "Provided API key is invalid or missing"}
-    if api_key and _check_demo_key(api_key):
-        pass  # Demo key passes - will check budget
-    elif api_key is None:
-        pass  # No key provided, proceed with demo behavior
+        # Extract API key manually (allows DEMO_KEY_123 for testing)
+        api_key = request.headers.get("Authorization", "")
+        if api_key.startswith("Bearer "):
+            api_key = api_key[7:]
+        else:
+            api_key = None
+        if api_key and not _check_demo_key(api_key):
+            return {"error": "INVALID_API_KEY", "detail": "Provided API key is invalid or missing"}
+        if api_key and _check_demo_key(api_key):
+            pass  # Demo key passes - will check budget
+        elif api_key is None:
+            pass  # No key provided, proceed with demo behavior
     
     # Budget check
-    if not acquire_lock(req.jti):
-        return {"error": "ENFORCEMENT_DENIED", "reason": "TOKEN_LOCKED"}
+        if not acquire_lock(req.jti):
+            return {"error": "ENFORCEMENT_DENIED", "reason": "TOKEN_LOCKED"}
     
-    auth = pg_get_authority(req.jti)
-    if not auth:
-        release_lock(req.jti)
-        return {"error": "NOT_FOUND"}
+        auth = pg_get_authority(req.jti)
+        if not auth:
+            release_lock(req.jti)
+            return {"error": "NOT_FOUND"}
     
     # Check budget: if amount > remaining budget, return 403
-    amount_limit = auth.get("policy", {}).get("amount_limit")
-    if amount_limit is None:
-        # Set default demo budget if not already set
-        amount_limit = 100.0
-        auth["policy"]["amount_limit"] = amount_limit
+        amount_limit = auth.get("policy", {}).get("amount_limit")
+        if amount_limit is None:
+            # Set default demo budget if not already set
+            amount_limit = 100.0
+            auth["policy"]["amount_limit"] = amount_limit
     
-    if req.amount > amount_limit:
-        release_lock(req.jti)
-        return {"status_code": 403, "detail": "Budget exceeded. Action blocked."}
+        if req.amount > amount_limit:
+            release_lock(req.jti)
+            return {"status_code": 403, "detail": "Budget exceeded. Action blocked."}
     
     # Deduct amount from budget
-    auth["policy"]["amount_limit"] = amount_limit - req.amount
+        auth["policy"]["amount_limit"] = amount_limit - req.amount
     
-    pg_insert_authority(auth)  # Save updated budget to DB
+        pg_insert_authority(auth)  # Save updated budget to DB
     pg_mark_consumed(req.jti)
     release_lock(req.jti)
-    log("ENFORCE_ALLOW", {"jti": req.jti, "scope": req.scope, "amount": req.amount})
-    return {"status": "allowed"}
+        log("ENFORCE_ALLOW", {"jti": req.jti, "scope": req.scope, "amount": req.amount})
+        return {"status": "allowed"}
     except Exception as e:
         release_lock(req.jti)
         logger.error(f"Enforce failed: {str(e)}")
