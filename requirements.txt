@@ -6,6 +6,7 @@ pydantic
 slowapi
 redis
 psycopg2-binary
+psycopg[binary]
 cryptography
 python-dotenv
 pyjwt
