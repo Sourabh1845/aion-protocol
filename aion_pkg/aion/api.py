@@ -120,119 +120,55 @@ def issue_authority(request: Request, req: IssueRequest):
     except Exception as e:
         logger.error(f"Issue failed: {str(e)}")
         return {"error": "ISSUE_FAILED", "detail": str(e)}
-    try:
-        scope_error = validate_scope(req.scope)
-        if scope_error:
-            return scope_error
 
-        issuer_error = validate_issuer(req.issuer)
-        if issuer_error:
-            return issuer_error
-
-        now = datetime.now(timezone.utc)
-        auth = {
-            "jti": str(uuid.uuid4()),
-            "issuer": req.issuer,
-            "scope": req.scope,
-            "parent": None,
-            "policy": {},
-            "issued_at": now.isoformat(),
-            "expires_at": (now + timedelta(seconds=TTL_SECONDS)).isoformat(),
-            "consumed": False,
-            "revoked": False,
-        }
-        auth["signature"] = sign_token(auth)
-        pg_insert_authority(auth)
-        log("ISSUE", auth)
-        return auth
-    except Exception as e:
-        logger.error(f"Issue failed: {str(e)}")
-        return {"error": "ISSUE_FAILED", "detail": str(e)}
 
 @app.post("/enforce")
 @limiter.limit("60/minute")
 def enforce_authority(request: Request, req: EnforceRequest):
     try:
         # Extract API key manually (allows DEMO_KEY_123 for testing)
-        api_key = request.headers.get("Authorization", "")
-        if api_key.startswith("Bearer "):
-            api_key = api_key[7:]
+        auth_header = request.headers.get("Authorization", "")
+        if auth_header.startswith("Bearer "):
+            api_key = auth_header[7:]
         else:
             api_key = None
-        if api_key and not _check_demo_key(api_key):
+            
+        if api_key and api_key != "DEMO_KEY_123":
             return {"error": "INVALID_API_KEY", "detail": "Provided API key is invalid or missing"}
-        if api_key and _check_demo_key(api_key):
-            pass  # Demo key passes - will check budget
-        elif api_key is None:
-            pass  # No key provided, proceed with demo behavior
-    
-    # Budget check
+
         if not acquire_lock(req.jti):
             return {"error": "ENFORCEMENT_DENIED", "reason": "TOKEN_LOCKED"}
-    
+
         auth = pg_get_authority(req.jti)
         if not auth:
             release_lock(req.jti)
             return {"error": "NOT_FOUND"}
-    
-    # Check budget: if amount > remaining budget, return 403
+
+        # Budget check
         amount_limit = auth.get("policy", {}).get("amount_limit")
         if amount_limit is None:
-            # Set default demo budget if not already set
             amount_limit = 100.0
             auth["policy"]["amount_limit"] = amount_limit
-    
+
         if req.amount > amount_limit:
             release_lock(req.jti)
-            return {"status_code": 403, "detail": "Budget exceeded. Action blocked."}
-    
-    # Deduct amount from budget
+            return JSONResponse(status_code=403, content={"status_code": 403, "detail": "Budget exceeded. Action blocked."})
+
+        # Deduct amount from budget
         auth["policy"]["amount_limit"] = amount_limit - req.amount
-    
+
         pg_insert_authority(auth)  # Save updated budget to DB
-    pg_mark_consumed(req.jti)
-    release_lock(req.jti)
+        pg_mark_consumed(req.jti)
+        release_lock(req.jti)
+        
         log("ENFORCE_ALLOW", {"jti": req.jti, "scope": req.scope, "amount": req.amount})
         return {"status": "allowed"}
+        
     except Exception as e:
         release_lock(req.jti)
         logger.error(f"Enforce failed: {str(e)}")
         return JSONResponse(status_code=500, content={"error": str(e)})
-    
-    try:
-        if not acquire_lock(req.jti):
-            return {"error": "ENFORCEMENT_DENIED", "reason": "TOKEN_LOCKED"}
 
-        auth = pg_get_authority(req.jti)
-        if not auth:
-            release_lock(req.jti)
-            return {"error": "NOT_FOUND"}
-        if auth["revoked"]:
-            release_lock(req.jti)
-            return {"error": "ENFORCEMENT_DENIED", "reason": "REVOKED"}
-        if auth["consumed"]:
-            release_lock(req.jti)
-            return {"error": "ENFORCEMENT_DENIED", "reason": "CONSUMED"}
-        if auth["scope"] != req.scope:
-            release_lock(req.jti)
-            return {"error": "ENFORCEMENT_DENIED", "reason": "SCOPE_MISMATCH"}
-        if datetime.fromisoformat(str(auth["expires_at"])) < datetime.now(timezone.utc):
-            release_lock(req.jti)
-            return {"error": "ENFORCEMENT_DENIED", "reason": "EXPIRED"}
-
-        signature = auth.get("signature")
-        if signature and not verify_token_signature(auth, signature):
-            release_lock(req.jti)
-            return {"error": "ENFORCEMENT_DENIED", "reason": "INVALID_SIGNATURE"}
-
-        pg_mark_consumed(req.jti)
-        release_lock(req.jti)
-        log("ENFORCE_ALLOW", {"jti": req.jti, "scope": req.scope})
-        return {"status": "ENFORCED", "jti": req.jti, "scope": req.scope}
-    except Exception as e:
-        release_lock(req.jti)
-        logger.error(f"Enforce failed: {str(e)}")
-        return {"error": "ENFORCE_FAILED", "detail": str(e)}
 
 @app.get("/verify/{jti}")
 @limiter.limit("60/minute")
