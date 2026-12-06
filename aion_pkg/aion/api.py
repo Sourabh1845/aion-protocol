@@ -35,7 +35,7 @@ limiter = Limiter(
 )
 
 # SQLAlchemy engine (if used)
-DATABASE_URL = os.environ.get("DATABASE_URL", "")
+DATABASE_URL = os.environ.get("DATABASE_URL", "").replace("postgres://", "postgresql+psycopg2://")
 engine = create_engine(
     DATABASE_URL,
     pool_pre_ping=True,
