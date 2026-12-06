@@ -30,16 +30,14 @@ logger = logging.getLogger(__name__)
 
 limiter = Limiter(
     key_func=get_remote_address,
-    # max_inactive_connection_lifetime=300,  # Close idle connections after 5 minutes
-    # command_timeout=60,  # Prevent long hangs
 )
 
 # SQLAlchemy engine (if used)
-# engine = create_engine(
-#     DATABASE_URL,
-#     pool_pre_ping=True,
-#     pool_recycle=300,  # Recycle connections after 5 minutes
-# )
+engine = create_engine(
+    DATABASE_URL,
+    pool_pre_ping=True,
+    pool_recycle=300,  # Recycle connections after 5 minutes
+)
 
 app = FastAPI(
     title="AION Protocol",
@@ -172,7 +170,7 @@ def enforce_authority(request: Request, req: EnforceRequest):
         return {"error": "NOT_FOUND"}
     
     # Check budget: if amount > remaining budget, return 403
-    amount_limit = auth["policy"].get("amount_limit")
+    amount_limit = auth.get("policy", {}).get("amount_limit")
     if amount_limit is None:
         # Set default demo budget if not already set
         amount_limit = 100.0
@@ -185,6 +183,7 @@ def enforce_authority(request: Request, req: EnforceRequest):
     # Deduct amount from budget
     auth["policy"]["amount_limit"] = amount_limit - req.amount
     
+    pg_insert_authority(auth)  # Save updated budget to DB
     pg_mark_consumed(req.jti)
     release_lock(req.jti)
     log("ENFORCE_ALLOW", {"jti": req.jti, "scope": req.scope, "amount": req.amount})
