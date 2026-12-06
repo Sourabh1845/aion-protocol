@@ -150,6 +150,7 @@ def issue_authority(request: Request, req: IssueRequest):
 @app.post("/enforce")
 @limiter.limit("60/minute")
 def enforce_authority(request: Request, req: EnforceRequest):
+    try:
     # Extract API key manually (allows DEMO_KEY_123 for testing)
     api_key = request.headers.get("Authorization", "")
     if api_key.startswith("Bearer "):
@@ -191,6 +192,11 @@ def enforce_authority(request: Request, req: EnforceRequest):
     release_lock(req.jti)
     log("ENFORCE_ALLOW", {"jti": req.jti, "scope": req.scope, "amount": req.amount})
     return {"status": "allowed"}
+    except Exception as e:
+        release_lock(req.jti)
+        logger.error(f"Enforce failed: {str(e)}")
+        return JSONResponse(status_code=500, content={"error": str(e)})
+    
     try:
         if not acquire_lock(req.jti):
             return {"error": "ENFORCEMENT_DENIED", "reason": "TOKEN_LOCKED"}
