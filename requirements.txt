@@ -5,7 +5,7 @@ asyncpg
 pydantic
 slowapi
 redis
-langchain_ollama
-langchain_core
-requests
 psycopg2-binary
+cryptography
+python-dotenv
+pyjwt
