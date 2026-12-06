@@ -1,3 +1,4 @@
+import os
 from fastapi import FastAPI, Depends, Request
 from fastapi.middleware.cors import CORSMiddleware
 from fastapi.responses import JSONResponse
@@ -34,6 +35,7 @@ limiter = Limiter(
 )
 
 # SQLAlchemy engine (if used)
+DATABASE_URL = os.environ.get("DATABASE_URL", "")
 engine = create_engine(
     DATABASE_URL,
     pool_pre_ping=True,
