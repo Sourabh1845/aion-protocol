@@ -143,6 +143,9 @@ def enforce_authority(request: Request, req: EnforceRequest):
         if not auth:
             release_lock(req.jti)
             return {"error": "NOT_FOUND"}
+        if auth.get("consumed"):
+            release_lock(req.jti)
+            return {"error": "ENFORCEMENT_DENIED", "reason": "TOKEN_ALREADY_CONSUMED"}
 
         # Budget check
         amount_limit = auth.get("policy", {}).get("amount_limit")

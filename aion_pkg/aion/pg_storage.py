@@ -100,21 +100,22 @@ def init_pg_db():
         """)
         print("PostgreSQL DB initialized successfully")
 
-def pg_insert_authority(auth):
+def pg_insert_authority(auth: dict):
+    import json
     with get_conn() as conn:
         cur = conn.cursor()
         cur.execute("""
-            INSERT INTO authorities 
-            (jti, issuer, scope, parent, policy, issued_at, expires_at, consumed, revoked)
-            VALUES (%s, %s, %s, %s, %s, %s, %s, %s, %s)
-            ON CONFLICT (jti) DO NOTHING
+            INSERT INTO authorities (jti, issuer, scope, parent, policy, issued_at, expires_at, consumed, revoked, signature)
+            VALUES (%s, %s, %s, %s, %s, %s, %s, %s, %s, %s)
+            ON CONFLICT (jti) DO UPDATE SET
+                policy = EXCLUDED.policy,
+                consumed = EXCLUDED.consumed
         """, (
-            auth["jti"], auth["issuer"], auth["scope"],
-            auth.get("parent"), json.dumps(auth.get("policy", {})),
+            auth["jti"], auth["issuer"], auth["scope"], auth.get("parent"),
+            json.dumps(auth.get("policy", {})),
             auth["issued_at"], auth["expires_at"],
-            auth["consumed"], auth["revoked"]
+            auth.get("consumed", False), auth.get("revoked", False), auth.get("signature")
         ))
-
 def pg_get_authority(jti):
     with get_conn() as conn:
         cur = conn.cursor()
